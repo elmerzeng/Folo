@@ -1,9 +1,12 @@
 import { env } from "@follow/shared/env.desktop"
-import type { HttpChatTransportInitOptions, UIMessageChunk } from "ai"
+import type { ChatTransport, HttpChatTransportInitOptions, UIMessageChunk } from "ai"
 import { HttpChatTransport, parseJsonEventStream, uiMessageChunkSchema } from "ai"
 import { t } from "i18next"
 
+import { getAISettings } from "~/atoms/settings/ai"
+
 import { getAIModelState } from "../atoms/session"
+import { buildDirectSystemPrompt, streamDirectChat } from "../direct"
 import { AIPersistService } from "../services"
 import { createChatStreamTimeout } from "../utils/chat-stream-timeout"
 import { withInactivityTimeout } from "../utils/stream-timeout"
@@ -101,6 +104,24 @@ class ExtendChatTransport extends HttpChatTransport<BizUIMessage> {
     super(options)
   }
 
+  override async sendMessages(
+    options: Parameters<ChatTransport<BizUIMessage>["sendMessages"]>[0],
+  ): Promise<ReadableStream<UIMessageChunk>> {
+    const aiSettings = getAISettings()
+    const directProvider = aiSettings.directProvider
+    if (directProvider?.enabled) {
+      return streamDirectChat({
+        config: directProvider,
+        messages: options.messages,
+        systemPrompt: buildDirectSystemPrompt(aiSettings.personalizePrompt),
+        abortSignal: options.abortSignal,
+        onChunk: this.options.onValue,
+      })
+    }
+
+    return super.sendMessages(options)
+  }
+
   protected processResponseStream(
     stream: ReadableStream<Uint8Array<ArrayBufferLike>>,
   ): ReadableStream<UIMessageChunk> {
@@ -174,6 +195,10 @@ class ExtendChatTransport extends HttpChatTransport<BizUIMessage> {
   override reconnectToStream(
     options: Parameters<HttpChatTransport<BizUIMessage>["reconnectToStream"]>[0],
   ) {
+    if (getAISettings().directProvider?.enabled) {
+      // Direct providers do not keep a resumable stream on a server
+      return Promise.resolve(null)
+    }
     options.chatId = encodeURIComponent(options.chatId)
     return super.reconnectToStream(options)
   }

@@ -17,6 +17,32 @@ import { getGenerateSummaryStatusId } from "./utils"
 
 type SummaryModel = Omit<SummarySchema, "createdAt">
 
+export type SummaryRequestParams = {
+  entryId: string
+  target: "content" | "readabilityContent"
+  actionLanguage: SupportedActionLanguage
+}
+
+type SummaryServerRequest = (params: SummaryRequestParams) => Promise<string | null>
+
+/**
+ * Lets an app answer a summary request without the server, such as with a provider the user
+ * configured on the device. Calling `fallback` uses the server path, including its daily quota.
+ */
+export type SummaryProgress = (summary: string) => void
+
+export type SummaryRequestOverride = (
+  params: SummaryRequestParams,
+  fallback: SummaryServerRequest,
+  onProgress?: SummaryProgress,
+) => Promise<string | null>
+
+let summaryRequestOverride: SummaryRequestOverride | null = null
+
+export const setSummaryRequestOverride = (override: SummaryRequestOverride | null) => {
+  summaryRequestOverride = override
+}
+
 const SUMMARY_DAILY_LIMIT = "MAX_AI_ENTRY_SUMMARY_PER_DAY"
 
 /**
@@ -59,6 +85,9 @@ interface SummaryState {
 
   generatingStatus: Record<StatusID, SummaryGeneratingStatus>
 
+  /** Partial text of summaries still streaming */
+  generatingContent: Record<StatusID, string>
+
   limit: SummaryLimit | null
 }
 const emptyDataSet: Record<string, Partial<Record<SupportedActionLanguage, SummaryData>>> = {}
@@ -66,6 +95,7 @@ const emptyDataSet: Record<string, Partial<Record<SupportedActionLanguage, Summa
 export const useSummaryStore = createZustandStore<SummaryState>("summary")(() => ({
   data: emptyDataSet,
   generatingStatus: {},
+  generatingContent: {},
   limit: null,
 }))
 
@@ -121,6 +151,7 @@ class SummaryActions implements Resetable, Hydratable {
       set({
         data: emptyDataSet,
         generatingStatus: {},
+        generatingContent: {},
         limit: null,
       })
     })
@@ -156,6 +187,19 @@ const createSummaryLimitError = ({ requirement }: SummaryLimit) =>
     role: requirement.role,
   })
 
+const requestSummaryFromServer: SummaryServerRequest = async ({
+  entryId,
+  target,
+  actionLanguage,
+}) => {
+  const summary = await api().ai.summary({
+    id: entryId,
+    language: toApiSupportedActionLanguage(actionLanguage),
+    target,
+  })
+  return summary.data?.trim() ? summary.data : null
+}
+
 class SummarySyncService {
   private pendingPromises: Record<StatusID, Promise<string | null>> = {}
 
@@ -184,26 +228,33 @@ class SummarySyncService {
     if (state.generatingStatus[statusID] === SummaryGeneratingStatus.Pending)
       return this.pendingPromises[statusID] || null
 
-    // The server refuses every summary until the day ends, so asking would only add a refusal
-    const limit = getActiveSummaryLimit()
-    if (limit) throw createSummaryLimitError(limit)
-
     immerSet((state) => {
       state.generatingStatus[statusID] = SummaryGeneratingStatus.Pending
     })
 
-    // Use Our AI to generate summary
-    const pendingPromise = api()
-      .ai.summary({
-        id: entryId,
-        language: toApiSupportedActionLanguage(actionLanguage),
-        target,
-      })
-      .then((summary) => {
-        const generatedSummary = summary.data?.trim() ? summary.data : null
+    const params: SummaryRequestParams = { entryId, target, actionLanguage }
+    // The server refuses every summary until the day ends, so asking would only add a refusal
+    const fallback: SummaryServerRequest = async (requestParams) => {
+      const limit = getActiveSummaryLimit()
+      if (limit) throw createSummaryLimitError(limit)
+      return requestSummaryFromServer(requestParams)
+    }
 
+    const onProgress: SummaryProgress = (partial) => {
+      immerSet((state) => {
+        state.generatingContent[statusID] = partial
+      })
+    }
+
+    const pendingPromise = (
+      summaryRequestOverride
+        ? summaryRequestOverride(params, fallback, onProgress)
+        : fallback(params)
+    )
+      .then((generatedSummary) => {
         if (!generatedSummary) {
           immerSet((state) => {
+            delete state.generatingContent[statusID]
             state.generatingStatus[statusID] = SummaryGeneratingStatus.Success
           })
 
@@ -211,6 +262,7 @@ class SummarySyncService {
         }
 
         immerSet((state) => {
+          delete state.generatingContent[statusID]
           if (!state.data[entryId]) {
             state.data[entryId] = {}
           }
@@ -234,6 +286,7 @@ class SummarySyncService {
       .catch((error) => {
         const requirement = getSummaryQuotaRefusal(error)
         immerSet((state) => {
+          delete state.generatingContent[statusID]
           state.generatingStatus[statusID] = SummaryGeneratingStatus.Error
           if (requirement) {
             state.limit = { day: utcDay(), role: useUserStore.getState().role, requirement }

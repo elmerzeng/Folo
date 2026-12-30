@@ -179,6 +179,16 @@ export const defaultAISettings: AISettings = {
     enabled: false,
     providers: [],
   },
+
+  // Direct provider (device-local)
+  directProvider: {
+    enabled: false,
+    provider: "openai",
+    apiKey: "",
+    model: "",
+    baseURL: "",
+    disableThinkingForSummary: false,
+  },
 }
 
 export const defaultSettings = {

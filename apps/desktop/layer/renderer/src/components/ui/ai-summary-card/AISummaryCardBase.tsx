@@ -143,7 +143,7 @@ export const AISummaryCardBase: React.FC<AISummaryCardBaseProps> = ({
   const aiEnabled = useFeature("ai")
   const spotlightRules = useSpotlightSettingKey("spotlights")
 
-  const hasContent = !isLoading && content
+  const hasContent = !!content
   const shouldSuggestUpgrade =
     useIsPaymentEnabled() && error instanceof FollowAPIError ? error.status === 402 : undefined
 
@@ -248,12 +248,12 @@ export const AISummaryCardBase: React.FC<AISummaryCardBaseProps> = ({
 
       {/* Content */}
       <AutoResizeHeight className="mt-4 text-sm leading-relaxed text-neutral-700 dark:text-neutral-300">
-        {isLoading ? (
-          loadingComponent || <DefaultLoadingState />
-        ) : hasContent ? (
+        {hasContent ? (
           <Markdown className="prose-sm max-w-none prose-p:m-0" spotlightRules={spotlightRules}>
             {String(content)}
           </Markdown>
+        ) : isLoading ? (
+          loadingComponent || <DefaultLoadingState />
         ) : shouldSuggestUpgrade ? (
           <DefaultEmptyState
             message={t("ai.summary_upgrade_required_title")}
@@ -261,7 +261,7 @@ export const AISummaryCardBase: React.FC<AISummaryCardBaseProps> = ({
             requirement={getUpgradeRequirement(error)}
           />
         ) : (
-          <DefaultEmptyState message={t("ai.summary_not_available")} />
+          <DefaultEmptyState message={error?.message?.trim() || t("ai.summary_not_available")} />
         )}
       </AutoResizeHeight>
 

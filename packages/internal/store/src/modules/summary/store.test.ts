@@ -9,7 +9,12 @@ import { useEntryStore } from "../entry/store"
 import type { EntryModel } from "../entry/types"
 import { useUserStore } from "../user/store"
 import { SummaryGeneratingStatus } from "./enum"
-import { getActiveSummaryLimit, summarySyncService, useSummaryStore } from "./store"
+import {
+  getActiveSummaryLimit,
+  setSummaryRequestOverride,
+  summarySyncService,
+  useSummaryStore,
+} from "./store"
 import { getGenerateSummaryStatusId } from "./utils"
 
 const { insertSummaryMock } = vi.hoisted(() => ({
@@ -49,6 +54,7 @@ describe("summarySyncService", () => {
     useSummaryStore.setState({
       data: {},
       generatingStatus: {},
+      generatingContent: {},
       limit: null,
     })
     useUserStore.setState({ role: UserRole.Free })
@@ -181,6 +187,62 @@ describe("summarySyncService", () => {
 
       expect(useSummaryStore.getState().limit).toBeNull()
       await expect(generate("entry-2")).resolves.toBe("Fresh")
+    })
+  })
+
+  describe("request override", () => {
+    afterEach(() => {
+      setSummaryRequestOverride(null)
+    })
+
+    test("lets an app answer summaries without the server", async () => {
+      const override = vi.fn(async () => "Local summary")
+      setSummaryRequestOverride(override)
+
+      await expect(
+        summarySyncService.generateSummary({ entryId, target, actionLanguage }),
+      ).resolves.toBe("Local summary")
+
+      expect(override).toHaveBeenCalledOnce()
+      expect(summaryApiMock).not.toHaveBeenCalled()
+      expect(useSummaryStore.getState().data[entryId]?.en?.summary).toBe("Local summary")
+      expect(insertSummaryMock).toHaveBeenCalledWith(
+        expect.objectContaining({ entryId, summary: "Local summary", language: actionLanguage }),
+      )
+    })
+
+    test("falls back to the server when the app does not handle it", async () => {
+      const override = vi.fn(async (params, fallback) => fallback(params))
+      setSummaryRequestOverride(override)
+      summaryApiMock.mockResolvedValue({ data: "Server summary" })
+
+      await expect(
+        summarySyncService.generateSummary({ entryId, target, actionLanguage }),
+      ).resolves.toBe("Server summary")
+
+      expect(override).toHaveBeenCalledOnce()
+      expect(summaryApiMock).toHaveBeenCalledOnce()
+      expect(useSummaryStore.getState().data[entryId]?.en?.summary).toBe("Server summary")
+    })
+
+    test("shows the partial summary while it streams", async () => {
+      let resolveSummary!: (value: string | null) => void
+      const override = vi.fn(async (_params, _fallback, onProgress) => {
+        onProgress?.("Partial")
+        return new Promise<string | null>((resolve) => {
+          resolveSummary = resolve
+        })
+      })
+      setSummaryRequestOverride(override)
+
+      const promise = summarySyncService.generateSummary({ entryId, target, actionLanguage })
+      const statusID = getGenerateSummaryStatusId(entryId, actionLanguage, target)
+      expect(useSummaryStore.getState().generatingContent[statusID]).toBe("Partial")
+
+      resolveSummary("Final summary")
+      await expect(promise).resolves.toBe("Final summary")
+      expect(useSummaryStore.getState().generatingContent[statusID]).toBeUndefined()
+      expect(useSummaryStore.getState().data[entryId]?.en?.summary).toBe("Final summary")
     })
   })
 })

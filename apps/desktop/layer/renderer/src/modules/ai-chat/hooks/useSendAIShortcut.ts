@@ -47,6 +47,8 @@ export const useSendAIShortcut = () => {
   const blockActions = useBlockActions()
   const aiPanelRefs = use(AIPanelRefsContext)
   const { ensureLogin } = useRequireLogin()
+  const directProvider = useAISettingKey("directProvider")
+  const isDirectProviderEnabled = !!directProvider?.enabled
 
   const staticEditor = useMemo(() => {
     return createEditor({
@@ -148,7 +150,7 @@ export const useSendAIShortcut = () => {
   const sendShortcutMessage = useCallback(
     (editorState: EditorState, shortcutId?: string) => {
       const isTimelineSummaryShortcut = shortcutId === DEFAULT_SUMMARIZE_TIMELINE_SHORTCUT_ID
-      if (!isTimelineSummaryShortcut && !ensureLogin()) {
+      if (!isTimelineSummaryShortcut && !isDirectProviderEnabled && !ensureLogin()) {
         return
       }
       const contextBlocks = buildContextBlocks()
@@ -186,7 +188,7 @@ export const useSendAIShortcut = () => {
           : undefined,
       )
     },
-    [buildContextBlocks, chatActions, ensureLogin, staticEditor],
+    [buildContextBlocks, chatActions, ensureLogin, isDirectProviderEnabled, staticEditor],
   )
 
   const prefillInput = useCallback(

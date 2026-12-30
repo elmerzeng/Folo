@@ -230,6 +230,22 @@ export interface AISettings {
   autoScrollWhenStreaming: boolean
 
   byok: UserByokSettings
+
+  /** Device-local direct provider: calls the model provider from this device with the user's key */
+  directProvider: DirectProviderSettings
+}
+
+export type DirectProviderName =
+  "openai" | "openrouter" | "deepseek" | "anthropic" | "google" | "custom"
+
+export type DirectProviderSettings = {
+  enabled: boolean
+  provider: DirectProviderName
+  apiKey: string
+  model: string
+  baseURL: string
+  /** Ask the provider to skip thinking/reasoning tokens for AI summaries */
+  disableThinkingForSummary: boolean
 }
 
 export type ByokProviderName = "openai" | "google" | "vercel-ai-gateway" | "openrouter"

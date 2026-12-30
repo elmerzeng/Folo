@@ -1,6 +1,7 @@
 import type { MergeIpcService } from "electron-ipc-decorator"
 import { createServices } from "electron-ipc-decorator"
 
+import { registerAiFetchIpc } from "./ai-fetch"
 import { AppService } from "./services/app"
 import { AuthService } from "./services/auth"
 import { CliService } from "./services/cli"
@@ -31,6 +32,7 @@ export type IpcServices = MergeIpcService<typeof services>
 // Initialize all services (this will register all IPC handlers)
 export function initializeIpcServices() {
   // Services are already initialized in the services constant above
+  registerAiFetchIpc()
   console.info("IPC services initialized")
   void services
 }

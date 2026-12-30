@@ -1,14 +1,23 @@
 import { useEffect, useMemo } from "react"
 
+import { useAISettingKey } from "~/atoms/settings/ai"
+
 import { setAIModelState, useAIModelState } from "../atoms/session"
+import { getDirectProviderOption } from "../direct"
 import { useAIConfiguration } from "./useAIConfiguration"
 
 export const useAIModel = () => {
   const { data: configuration, isLoading } = useAIConfiguration()
   const modelState = useAIModelState()
+  const directProvider = useAISettingKey("directProvider")
+  const isDirectMode = !!directProvider?.enabled
+  const directModel = directProvider?.model?.trim() ?? ""
+  const directModelLabel =
+    directModel || getDirectProviderOption(directProvider?.provider ?? "openai").label
 
   // Validate and sync persistent model with available models
   useEffect(() => {
+    if (isDirectMode) return
     if (!configuration || isLoading) return
 
     const { selectedModel } = modelState
@@ -20,10 +29,11 @@ export const useAIModel = () => {
         selectedModel: defaultModel || null,
       })
     }
-  }, [configuration, isLoading, modelState])
+  }, [configuration, isLoading, modelState, isDirectMode])
 
   // Get current effective model
   const currentModel = useMemo(() => {
+    if (isDirectMode) return directModelLabel
     if (!configuration) return null
 
     const { selectedModel } = modelState
@@ -35,9 +45,12 @@ export const useAIModel = () => {
     }
 
     return defaultModel || null
-  }, [configuration, modelState])
+  }, [configuration, modelState, isDirectMode, directModelLabel])
 
   const changeModel = (model: string) => {
+    if (isDirectMode) {
+      return
+    }
     if (!configuration?.availableModels?.includes(model)) {
       console.warn(`Model ${model} is not available in current configuration`)
       return
@@ -46,6 +59,19 @@ export const useAIModel = () => {
     setAIModelState({
       selectedModel: model,
     })
+  }
+
+  if (isDirectMode) {
+    return {
+      data: {
+        defaultModel: directModelLabel,
+        availableModels: directModel ? [directModel] : [],
+        availableModelsMenu: directModel ? [{ label: directModel, value: directModel }] : [],
+        currentModel: directModelLabel,
+      },
+      isLoading: false,
+      changeModel,
+    }
   }
 
   return {

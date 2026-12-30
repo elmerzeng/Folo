@@ -35,7 +35,9 @@ export function usePrefetchSummary({
   target: "content" | "readabilityContent"
   actionLanguage: SupportedActionLanguage
 } & GeneralQueryOptions) {
-  return useQuery({
+  const statusID = getGenerateSummaryStatusId(entryId, actionLanguage, target)
+  const generatingContent = useSummaryStore((state) => state.generatingContent[statusID])
+  const query = useQuery({
     queryKey: ["summary", entryId, target, actionLanguage],
     queryFn: () => {
       return summarySyncService.generateSummary({ entryId, target, actionLanguage })
@@ -43,4 +45,9 @@ export function usePrefetchSummary({
     enabled: options?.enabled,
     staleTime: 1000 * 60 * 60 * 24,
   })
+
+  return {
+    ...query,
+    data: query.data ?? generatingContent,
+  }
 }

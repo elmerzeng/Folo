@@ -63,6 +63,8 @@ const ChatInterfaceContent = ({ centerInputOnEmpty, visualOffsetY }: ChatInterfa
   const lastUserMessageInChat = useLastUserMessage()
   const { ensureLogin } = useRequireLogin()
   const userRole = useUserRole()
+  const directProvider = useAISettingKey("directProvider")
+  const isDirectProviderEnabled = !!directProvider?.enabled
 
   const isFocusWithin = useFocusable()
 
@@ -129,7 +131,7 @@ const ChatInterfaceContent = ({ centerInputOnEmpty, visualOffsetY }: ChatInterfa
   }, [])
 
   const handleSendMessage = useEventCallback((message: string | EditorState) => {
-    if (!ensureLogin()) {
+    if (!isDirectProviderEnabled && !ensureLogin()) {
       return
     }
     resetScrollState()
@@ -213,7 +215,7 @@ const ChatInterfaceContent = ({ centerInputOnEmpty, visualOffsetY }: ChatInterfa
   })
 
   const handleRetryLastMessage = useEventCallback(() => {
-    if (!ensureLogin()) {
+    if (!isDirectProviderEnabled && !ensureLogin()) {
       return
     }
     if (!lastUserMessage) {
@@ -265,9 +267,10 @@ const ChatInterfaceContent = ({ centerInputOnEmpty, visualOffsetY }: ChatInterfa
   const { data: configuration } = useAIConfiguration()
   const shouldHideResetDetails = userRole ? isFreeRole(userRole) : false
 
+  // Direct provider calls do not use Folo's AI quota, so its limit notice does not apply
   const { isRateLimited, rateLimitMessage } = useRateLimitInfo(
     error,
-    configuration,
+    isDirectProviderEnabled ? undefined : configuration,
     shouldHideResetDetails,
   )
 

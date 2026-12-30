@@ -143,7 +143,7 @@ export const {
   settingAtom: __aiSettingAtom,
 } = createSettingAtom("ai", createDefaultSettings)
 /** Device-local AI settings: every other AI setting syncs to the account. */
-export const aiLocalOnlyKeys: (keyof AISettings)[] = []
+export const aiLocalOnlyKeys: (keyof AISettings)[] = ["directProvider"]
 
 export const syncServerShortcuts = (
   serverShortcuts: readonly ServerShortcutConfig[] | null | undefined,

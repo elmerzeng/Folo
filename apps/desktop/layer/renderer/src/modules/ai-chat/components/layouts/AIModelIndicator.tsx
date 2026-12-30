@@ -5,6 +5,7 @@ import { cn } from "@follow/utils"
 import { Fragment, memo, useMemo } from "react"
 import { useTranslation } from "react-i18next"
 
+import { useAISettingKey } from "~/atoms/settings/ai"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +32,15 @@ const providerIcons: Record<ProviderType, string> = {
   anthropic: "i-simple-icons-claude",
   deepseek: "i-mgc-deepseek-original",
   moonshotai: "i-mgc-moonshotai-original",
+}
+
+const directProviderIconMap: Partial<Record<string, ProviderType>> = {
+  openai: "openai",
+  openrouter: "auto",
+  deepseek: "deepseek",
+  anthropic: "anthropic",
+  google: "google",
+  custom: "auto",
 }
 
 const MODEL_PAID_LEVELS = ["basic", "plus", "pro"] as const
@@ -84,6 +94,8 @@ export const AIModelIndicator = memo(({ className, onModelChange }: AIModelIndic
   const { defaultModel, availableModels = [], currentModel, availableModelsMenu = [] } = data || {}
   const role = useUserRole()
   const settingModalPresent = useSettingModal()
+  const directProvider = useAISettingKey("directProvider")
+  const isDirectMode = !!directProvider?.enabled
 
   const { provider, modelName } = useMemo(() => {
     return parseModelString(currentModel || defaultModel || "")
@@ -93,7 +105,12 @@ export const AIModelIndicator = memo(({ className, onModelChange }: AIModelIndic
     return availableModelsMenu.find((item) => item.value === currentModel)
   }, [availableModelsMenu, currentModel])
 
-  const iconClass = providerIcons[provider] || providerIcons.auto
+  const directIconProvider = isDirectMode
+    ? directProviderIconMap[directProvider?.provider ?? "custom"]
+    : undefined
+  const iconClass =
+    (directIconProvider ? providerIcons[directIconProvider] : providerIcons[provider]) ||
+    providerIcons.auto
   const hasMultipleModels = availableModels && availableModels.length > 1
   const modelLabel = selectedMenuItem?.label || modelName
 
